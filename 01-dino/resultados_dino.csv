@@ -1,0 +1,6 @@
+bot;media_frames;pior_frames;zerou;mundos
+limiar fixo (D=80);3055;2620;0;50
+limiar fixo (D=110);672;144;0;50
+tempo até colisão (tau=12);11873;7994;48;50
+modelo físico (ganho=1.0);12000;12000;50;50
+rede neural (neuroevolução);12000;12000;50;50

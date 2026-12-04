@@ -1,0 +1,7 @@
+bot;rebatidas_media;pior;zerou;partidas
+P seguidor (Kp=0.05);40.6;22;0;20
+PD seguidor (Kp=0.2, Kd=1.0);21.6;16;0;20
+PID seguidor (Ki=0.0005);21.1;17;0;20
+PD + predição (Kp=0.1, Kd=0.8);200.0;200;20;20
+tempo mínimo (bang-bang ótimo) + predição;200.0;200;20;20
+rede neural (neuroevolução);54.2;29;0;20

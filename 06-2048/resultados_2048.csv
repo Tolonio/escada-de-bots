@@ -1,0 +1,7 @@
+bot;pontos_medios;jogadas_medias;maior_peca;chegou_2048;partidas
+aleatório;1101;117;256;0;30
+regra do canto;2334;212;512;0;30
+guloso (1 jogada);2748;240;512;0;30
+Monte Carlo (20 simulações x 30 jogadas);12825;753;1024;0;3
+expectimax (profundidade 1);9808;630;1024;0;10
+expectimax (profundidade 2);41013;1951;4096;2;3

@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escada de bots — controle e machine learning em jogos</title>
+<style>
+  :root { --bg:#f6f5f1; --card:#fff; --ink:#1f2328; --mute:#6b7075; --line:#e3e1da; --acc:#2f6f62; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#16181b; --card:#1f2226; --ink:#e8e6e1; --mute:#9aa0a6; --line:#33373c; --acc:#7cc4b2; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 20px 8px; max-width:980px; margin:auto; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  header p { margin:0; color:var(--mute); }
+  nav { display:flex; flex-wrap:wrap; gap:6px; max-width:980px; margin:12px auto 0; padding:0 20px; }
+  nav button { border:1px solid var(--line); background:var(--card); color:var(--ink); padding:7px 12px; border-radius:999px; cursor:pointer; font:inherit; }
+  nav button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  main { max-width:980px; margin:14px auto 40px; padding:0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  canvas { width:100%; height:auto; display:block; border-radius:8px; background:#fbfaf7; touch-action:manipulation; }
+  @media (prefers-color-scheme: dark) { canvas { background:#121416; } }
+  .ctl { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:12px 0 6px; }
+  .ctl select, .ctl button { font:inherit; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  .ctl button.prim { background:var(--acc); color:#fff; border-color:var(--acc); cursor:pointer; }
+  .info { font-family: ui-monospace, Consolas, monospace; font-size:13px; color:var(--mute); white-space:pre-wrap; min-height:1.5em; }
+  .desc { margin:8px 0 0; }
+  table { border-collapse:collapse; width:100%; font-size:13px; margin-top:10px; }
+  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--mute); font-weight:600; }
+  td.n { font-variant-numeric: tabular-nums; }
+  h2 { font-size:17px; margin:0 0 4px; }
+  .tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:999px; border:1px solid var(--line); color:var(--mute); margin-right:4px; }
+  .grade2048 { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; max-width:340px; aspect-ratio:1; background:#bbada0; padding:6px; border-radius:8px; }
+  .grade2048 div { display:flex; align-items:center; justify-content:center; border-radius:5px; font-weight:700; font-size:22px; background:#cdc1b4; color:#776e65; }
+  footer { max-width:980px; margin:0 auto 30px; padding:0 20px; color:var(--mute); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Escada de bots</h1>
+  <p>Seis jogos, cada um com bots de teoria de controle, de busca e de machine learning. Tudo roda aqui no navegador. O código e o treino em Python estão no GitHub.</p>
+</header>
+<nav id="abas"></nav>
+<main><div class="card" id="palco"></div></main>
+<footer>Os resultados das tabelas vêm da simulação em Python (<code>comparar.py</code> de cada pasta), em mundos que os bots nunca viram. As redes neurais foram treinadas em Python e os pesos copiados para esta página.</footer>
+
+<script>
+const DADOS = {"dino":[-0.13402857741390517,2.143675172403844,1.9018649596986295,5.286472968614835,0.00542780721762659,1.3249441251618608,1.1953996536196319,0.7167343331143932,-1.5329814197808833,-0.7709696235780541,2.053264278966885,0.9352405330403278,-0.8686665348528178,1.0350255179232861,-0.4660794575796274,5.231424483603729,2.5163052393990264,0.4552918509817018,-2.0139861034124116,-0.5722530154099258,0.0395556450413642,-0.32006868590415666,-0.07040914072015408,2.356144504394819,-0.9115163294690318,-0.32588579514721544,-2.193605898357192,-0.8040186042480119,-0.6753301111727926,3.1735444596631974,1.0029638542184096,-0.2752197802484393,2.597823671268455,1.7167197909195107,0.9348477143936935,0.6905640490680904,-0.8513398036423416,-0.2867516724044193,0.19227770320857127,2.168384312457885,0.3566311078566162,1.2598006939344428,0.7060143681545549,-1.1213723978892522,-0.18867163725147107,0.638437679004399,-1.2580220030027356,2.2900769167480095,1.4969308431819919,0.7823866556348051,2.283788304838146,-0.5615432740538705,1.8153741246850328,0.74971833512294,-1.372198525563716,-2.757839501608186,-0.6592155877206155,-3.0048974770901378,0.04679617011077536,-3.019285974729031,-1.2825168664610431,0.809306713074448,1.3062579446987839,0.29169964729035663,0.3973100853912479,-0.44370325567396285,-1.1091124912225623,-0.335938533150559,0.5709772586762568,0.5099979683145807,0.7452453062504768,1.908144594671144,1.9103641501315332,2.2207512553691995,-0.248029742544488,0.21304846627070864,0.8441085253445488,-1.2687030164063953,1.1175642425511783,1.3632149280099846,1.764761565035728,-0.33638172440625363,-2.855591124114055,1.296698720292197,0.458885354734488,0.00668154992971548,2.004419925595601,0.30126507748350617,0.017181994021537292,1.1333906062212158,1.6936337894306273,0.3064309975276093,-0.4966466455149248,0.43775032718364915,-0.11068515301733041,-0.320422417036606],"galinha":[[3.5919597061159854,5.287296215661281,2.9922163317913806,2.9645449377449435,2.9959513156265754],[4.386261447766995,-19.999999999999993,3.177842503746802,3.03706420884483,3.087771030312916],[-19.29631255822336,6.073065599675774,2.628940565192813,2.588692813757787,3.1963035829769777],[-11.808000000000002,-9.760000000000002,1.184478622922142,3.3945485300865528,2.1522288022536458],[3.228952853043541,5.435455438305777,2.166151417228235,-19.995341413207775,3.1341113985425038],[4.7914248723122235,-19.999999999999993,3.0429419345375672,-14.16749398475785,3.4721020738646216],[-19.999999999999993,5.17745749666698,1.9755045183791284,-19.999999999999993,-0.06206210771842019],[-19.999999558288234,-19.999999646630588,1.7017424775587433,-19.999999940714453,-0.16349428267119936],[3.842981597288561,5.6179269141097885,2.3223491769446203,3.4550343114745194,-19.954163644435017],[4.422770063885988,-19.999999999999993,3.200591436978238,4.031943495421462,-17.18332728371947],[-19.999999999999993,4.999001142136176,0.8118313843178548,3.176404166682972,-19.999999999999993],[-19.99999985525989,-19.99999997571664,2.080461993966989,-1.5255032740042478,-19.99999999674074],[3.1934978060197023,5.102366286415837,-1.8290599658118545,-7.653988507445391,-14.490009646510536],[3.961127080200029,-19.991887036158538,1.3102352989406725,-8.767293336695198,-8.605669272128827],[-19.984154367497148,4.461106138869621,-1.524349905845052,-19.97524119921429,-19.97524119921429],[-14.75712,-18.900488372224,0.21345524091088786,-14.75712,-17.31564544],[3.6419708351600115,5.786642306856849,-7.782341364000868,3.4581151596397346,3.54454739306019],[4.342265344775561,-19.999999999999993,-11.036453187671597,3.198386293066836,3.51821292363145],[-13.4464,5.3276881284808475,-16.6445568,3.5688537831269294,2.31310313687549],[-4.0,-9.760000000000002,-4.0,-2.1326234505238064,4.263007061886379],[3.2285754770097514,5.614639278889243,-19.821066793921823,-14.93145337774248,1.2346623030139958],[4.4068406914266305,-19.99999485779826,-19.99977946060098,-8.163460322090616,1.9125899668924462],[-19.999999999962423,2.131562260755087,-19.999999999885326,-19.99999999998076,2.8705590153061467],[-19.961314373772332,-19.97524119921429,-19.815532559262905,-19.97524119921429,1.8802707088242936],[4.460512920951948,3.09297574902988,-19.123359599688843,4.014361360227421,-17.805749901480144],[4.763042198123871,-19.99999997571664,-10.339526836390245,3.0606425744615477,-8.052856406650028],[-19.999999999720032,5.050770148680973,-19.99999999995303,2.162624904231686,-19.999999997914074],[-19.961314373772332,-19.63971202981036,-19.99350962892683,3.174406720163999,-18.900488372224],[3.4422214365826327,2.1179151854375124,-19.99998430724566,-13.683933546234792,-5.951273569470352],[4.797225331340408,-19.437050046578687,-16.6445568,-10.965426213410456,-12.585598411251219],[-15.805696000000001,4.901871358124198,-16.6445568,-17.852516352000002,-9.760000000000002],[-19.99999196530978,-19.99999196530978,-19.99999196530978,-19.999989956637222,-19.999989956637222],[2.809472561268176,5.050909985315361,2.81029174360752,2.9035561507784466,2.8337463656495334],[2.5836762469020997,-19.999999999999993,3.7580233743187206,2.5174347026120607,2.607726415783903],[-9.760000000000002,3.412546790057754,1.4894367169441876,1.014491553200904,1.3754857914486365],[-15.805696000000001,-16.6445568,3.3301163390264583,2.079197460965151,2.225354227660168],[2.066418715552476,1.438034756856272,2.118133019561809,-17.53473018138497,2.9198976652045077],[1.4890374543045553,-19.999999999999993,2.520122535415674,-18.279317879705857,1.2177009248136856],[-19.999989956637222,0.33467635626908177,1.9842863822741796,-19.99999971730447,0.29366078046886973],[-19.999999999999993,-19.999999999999993,2.3360401407261078,-19.999999999999993,-0.1606761018339843],[0.2679158222974488,0.5227625155257715,1.3244044836358522,3.0754002446190727,-14.103519279326665],[0.9990880201005289,-19.999999999999993,0.49797542574132775,3.017683041313255,-17.358625176816425],[-19.99999913728171,1.9318391995258022,0.414349487028453,3.1284735524196994,-19.999952109514346],[-19.999999999999993,-19.999999999999993,1.9875359675685478,-2.3068964080857306,-19.999999999999993],[1.6463110944949773,-7.617884123306597,-2.2114923608868056,-17.49866566541994,-14.993365184206784],[1.2469505125380043,-19.999999999999993,-2.6629745238840457,-15.210760960286644,-17.48939919853679],[-15.805696000000001,-6.526292197049269,2.231095996101746,-11.808000000000002,-16.6445568],[-19.997341544008428,-19.97524119921429,0.35589107949243126,-19.905552670342608,-19.97524119921429],[2.9344658408031314,6.1226922939682185,-2.9410935216248904,2.9480597876999637,2.808258140309086],[2.765067933261942,-19.999999999999993,-8.98380010862906,3.614223365513145,2.33887851964426],[-7.2,5.872741764331882,0.0,0.0,0.842790496772019],[-9.760000000000002,-4.0,-9.760000000000002,-0.9171672209087687,3.661390994929702],[0.7969363107071732,-0.8286065770585962,-18.130552436058814,-15.912994228206632,3.1663583566684106],[0.07935606428381448,-19.999999999999993,-18.508862844501703,-10.483746254636179,3.7813347946501303],[-19.1203906977792,-2.0751122687885135,-19.951642967215417,-19.54964003726295,1.6043840822029605],[-19.99999985525989,-19.99999913728171,-19.999999447860294,-19.99999990736633,2.9468510296479025],[1.5862071248801914,4.392064128838957,-14.226720393589119,1.7640098413441159,-7.72406613295423],[1.0526990657450728,-19.999999999999993,-12.240949158806853,-0.7336342439817085,-13.955276530244195],[-18.900488372224,5.294561519992261,-19.769415699078632,-1.3835300089069964,-19.437050046578687],[-19.999998921602135,-19.999999558288234,-19.99999997571664,-1.3253854579367343,-19.999999995925926],[-10.085632550871376,1.5479848034508383,-17.852516352000002,-16.658547016389804,-16.083411634403873],[-8.133256410820891,-19.999925171116168,-19.99996935008918,-17.054831383094516,-18.576061632199988],[-9.760000000000002,0.13159596606713786,-9.760000000000002,-9.760000000000002,-9.760000000000002],[-19.999999999999993,-19.999999999999993,-19.999999999999993,-19.999999999999993,-19.999999999999993],[8.94999423184678,9.999999999999996,3.657995513051741,8.94999951505241,8.949998570620107],[0.0,0.0,0.0,0.0,0.0],[-4.0,9.999821594038412,0.7033619446386773,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[8.867153306624756,9.999999999999996,2.0458558005034733,-19.12639655958887,8.949003434266576],[0.0,0.0,0.0,0.0,0.0],[-19.29631255822336,9.999999999999996,2.4375850777635577,-19.437050046578687,8.572287268036085],[0.0,0.0,0.0,0.0,0.0],[8.941289966735024,9.999999999999996,3.488792050961921,8.941713226427156,-13.158173073726168],[0.0,0.0,0.0,0.0,0.0],[-17.31564544,9.999999999999996,2.2668783704808373,6.864870020018462,-15.805696000000001],[0.0,0.0,0.0,0.0,0.0],[4.483721599999987,9.999999999999996,2.5951735780092564,-14.75712,-15.631280442572798],[0.0,0.0,0.0,0.0,0.0],[-4.0,9.999776992548014,1.1817796369629636,-7.2,-9.760000000000002],[0.0,0.0,0.0,0.0,0.0],[8.946301109048502,9.999999999999996,-19.99891109642585,8.949117203113403,8.942786270373364],[0.0,0.0,0.0,0.0,0.0],[-7.2,0.0,-4.0,0.0,8.533611947718576],[0.0,0.0,0.0,0.0,0.0],[7.115793057679566,9.999999999999996,-19.63971202981036,-12.823304372224001,8.774392704313941],[0.0,0.0,0.0,0.0,0.0],[-15.805696000000001,9.999999999999996,-15.805696000000001,-11.808000000000002,4.36182176012413],[0.0,0.0,0.0,0.0,0.0],[8.146181086113522,9.999999999999996,-19.924442136274088,8.942758256859303,-12.541920363218441],[0.0,0.0,0.0,0.0,0.0],[-14.75712,9.99999999999947,-7.2,3.9960114840623073,-7.2],[0.0,0.0,0.0,0.0,0.0],[2.71521658368,9.999999999999996,-11.808000000000002,-1.4100164418934198,-7.2064],[0.0,0.0,0.0,0.0,0.0],[-4.0,9.996754814463415,-4.0,0.0,-7.2],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0],[0.0,0.0,0.0,0.0,0.0]],"flappy":{"tamanhos":[5,6,1],"pesos":[1.760110020980909,0.34301584063474677,-0.5562765010442494,0.3489808194535061,-0.8227351356593212,-5.183611557984948,-0.9913419363738619,-1.1123653922704055,0.9767498020837534,1.1663164668140942,1.4489544678300175,-0.3651754243534316,0.4921723535128818,-0.9076382199130377,-0.2728627617556856,1.1168248638831557,-1.087681055687333,-1.4228692046647085,-0.04876040480620014,-1.397564031436687,-0.4164122133645516,1.3100166768048762,-3.0698349322884044,-0.09796455555252867,0.36744393579770257,-1.1402328479879968,0.73296538071657,2.2427947667954884,1.392542996433736,-1.8062125787449763,1.3069757706553007,-2.847293707493218,-2.037090584925661,0.7893789408262946,-1.9631009883468944,0.34207822861986936,-0.24182844082217064,-0.04923895174432623,-0.4288357659158135,0.049852612871467944,-0.31750643644473225,3.706642136073912,-1.0018609083345233]},"pong":{"tamanhos":[7,10,1],"pesos":[-1.2381905846493328,1.6187042010856327,0.505713460781379,-1.9351169853820351,-0.8083427506037495,-0.33356393626833764,4.683688965352961,1.9935253654703489,-0.9948786785458918,-1.0452709897332346,1.2086346773473915,0.6773523137093662,2.9843057171710834,0.6010394727426407,-0.4245382259383807,1.264793949503507,2.717819185812426,-0.8237294854059943,-0.9278821218924433,0.282090993858842,-1.908556888972254,0.4656461553578535,0.3159544807854663,-2.1875193523516527,1.104588032313025,0.7468202158482807,-1.1679193080386527,1.7923118504332924,0.8233199613526566,1.66893214711959,1.4623322594560053,1.145655371857104,-0.7520533881141201,1.0864392951654405,2.286223612531525,1.8035282732436,1.6731068431093736,-0.5816663552335017,2.7727196367175098,-0.08821181499228581,-0.4381478015081687,2.6046181037345995,1.1215926884765997,-1.0329822057675206,0.19177948000339862,-1.9197790733529692,-0.4732663167162622,-0.17293798488749312,-1.1994933936324679,0.5818823206857084,-1.1567255110143133,0.9113383564463367,0.018448939538669717,-2.928337688542024,1.401400035053903,-0.010870561469852213,-2.8718853228479677,-2.2337108281032787,0.9898807108966562,1.7076036644204722,0.880395544089338,0.0822604454541836,-1.7840560238139773,1.9138837004209046,0.5472898606149033,-0.3501147593024059,2.441776713986914,3.2459221682687107,-3.539211817636681,0.7820728231655256,-0.21606015695628938,2.4547190432005928,1.3171507355315997,0.36261080732106565,-0.36423131917015994,0.1664556007982892,-1.624016994143857,-0.38875616562203974,-0.905611833271088,0.5242241868507692,0.8852688258453911,-1.5187678747232465,0.3857633077365032,-0.22164045347335426,0.8840659906621279,1.2002300935571317,3.5044410678885907,2.457765561966101,0.2025419880607276,-2.112840162950067,2.3774221009107537]},"pendulo":{"tamanhos":[4,6,1],"pesos":[0.34987501554380984,-1.80785124708942,-1.5969587636330604,-2.1043757407732557,0.45918169584657387,0.7015108428950069,-1.0806556781684475,-0.7367600935909578,-1.262946788972896,0.5880594208640989,-0.0042825822946993275,0.683962168144097,-0.9946295938026657,0.027244587478727877,1.6561513199524631,-0.34154474575850546,-2.0857729999811214,0.46552067146712506,-2.1046664206215926,-0.3890977442578772,0.933036678180215,0.3787775541267234,-0.8271453260850029,1.443849534342833,0.7844777820964651,4.110305853201075,-1.6254114847368344,-1.1453381974772012,0.20973212994431875,0.06481139362631938,-1.341583137729242,0.6034645978664487,-0.9248209140956768,-1.2582128765053806,-1.0913471354578343,1.542767697827741,-0.3554425506465768]},"lqr1":[-7.852229172278924,-13.831687451782614,-90.3345843037499,-23.887202391888522],"lqr2":[-6.032445921618509,-12.95684989604832,-116.31579812362344,-32.42960178624337],"csv":{"dino":"bot;media_frames;pior_frames;zerou;mundos\nlimiar fixo (D=80);3055;2620;0;50\nlimiar fixo (D=110);672;144;0;50\ntempo at\u00e9 colis\u00e3o (tau=12);11873;7994;48;50\nmodelo f\u00edsico (ganho=1.0);12000;12000;50;50\nrede neural (neuroevolu\u00e7\u00e3o);12000;12000;50;50\n","galinha":"bot;travessias_media;mortes_media;partidas\ns\u00f3 sobe;10.4;982.9;20\nreativo (1 tique);95.2;9.6;20\nplanejador (horizonte 30);155.0;0.0;20\nQ-learning (aprendeu sozinha);79.4;5.6;20\n","flappy":"bot;canos_media;pior;zerou;mundos\nliga-desliga (bang-bang);214.7;207;0;20\nPD (Kp=1.0, Kd=0.5);180.1;157;0;20\nPD (Kp=1.0, Kd=1.0);133.2;113;0;20\nPD (Kp=1.0, Kd=2.0);42.3;15;0;20\npreditivo / busca no futuro (40 frames);300.0;300;20;20\nrede neural (neuroevolu\u00e7\u00e3o);270.8;194;10;20\n","pong":"bot;rebatidas_media;pior;zerou;partidas\nP seguidor (Kp=0.05);40.6;22;0;20\nPD seguidor (Kp=0.2, Kd=1.0);21.6;16;0;20\nPID seguidor (Ki=0.0005);21.1;17;0;20\nPD + predi\u00e7\u00e3o (Kp=0.1, Kd=0.8);200.0;200;20;20\ntempo m\u00ednimo (bang-bang \u00f3timo) + predi\u00e7\u00e3o;200.0;200;20;20\nrede neural (neuroevolu\u00e7\u00e3o);54.2;29;0;20\n","pendulo":"peteleco;bot;tempo_medio_s;zerou;rms_teta_graus;x_max_m;forca_rms_N\n0.6;liga-desliga (bang-bang);14.1;0;0.280;2.407;10.00\n0.6;PD s\u00f3 no \u00e2ngulo (Kp=60, Kd=10);12.6;0;0.368;2.405;0.60\n0.6;PD \u00e2ngulo + PD posi\u00e7\u00e3o;60.0;20;0.965;0.685;0.75\n0.6;LQR (Q=(1.0, 1.0, 10.0, 1.0), R=0.01);60.0;20;1.334;0.254;1.17\n0.6;LQR (Q=(1, 1, 100, 10), R=0.01);60.0;20;1.088;0.346;1.13\n0.6;rede neural (neuroevolu\u00e7\u00e3o);60.0;20;1.484;1.511;1.16\n1.2;liga-desliga (bang-bang);9.6;0;0.469;2.410;10.00\n1.2;PD s\u00f3 no \u00e2ngulo (Kp=60, Kd=10);8.1;0;0.644;2.408;1.12\n1.2;PD \u00e2ngulo + PD posi\u00e7\u00e3o;60.0;20;1.956;1.391;1.47\n1.2;LQR (Q=(1.0, 1.0, 10.0, 1.0), R=0.01);60.0;20;2.839;0.582;2.03\n1.2;LQR (Q=(1, 1, 100, 10), R=0.01);60.0;20;2.333;0.779;1.82\n1.2;rede neural (neuroevolu\u00e7\u00e3o);60.0;20;2.907;1.832;2.07\n1.8;liga-desliga (bang-bang);5.9;0;0.926;2.412;10.00\n1.8;PD s\u00f3 no \u00e2ngulo (Kp=60, Kd=10);5.4;0;1.036;2.412;1.47\n1.8;PD \u00e2ngulo + PD posi\u00e7\u00e3o;49.4;14;3.178;2.222;2.11\n1.8;LQR (Q=(1.0, 1.0, 10.0, 1.0), R=0.01);7.3;0;2.990;0.732;2.73\n1.8;LQR (Q=(1, 1, 100, 10), R=0.01);60.0;20;3.897;1.363;2.45\n1.8;rede neural (neuroevolu\u00e7\u00e3o);15.9;0;3.862;1.886;3.01\n","2048":"bot;pontos_medios;jogadas_medias;maior_peca;chegou_2048;partidas\naleat\u00f3rio;1101;117;256;0;30\nregra do canto;2334;212;512;0;30\nguloso (1 jogada);2748;240;512;0;30\nMonte Carlo (20 simula\u00e7\u00f5es x 30 jogadas);12825;753;1024;0;3\nexpectimax (profundidade 1);9808;630;1024;0;10\nexpectimax (profundidade 2);41013;1951;4096;2;3\n"}};
+
+// ---------- utilidades ----------
+function rngDe(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const unif = (r, a, b) => a + (b - a) * r();
+const randint = (r, a, b) => a + Math.floor(r() * (b - a + 1));
+const escolha = (r, xs) => xs[Math.floor(r() * xs.length)];
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const novaSeed = () => Math.floor(Math.random() * 1e9);
+function mlp(net, x) {           // mesmo formato de comum/neuro.py
+  const T = net.tamanhos, p = net.pesos; let h = x, i = 0;
+  for (let k = 0; k < T.length - 1; k++) {
+    const a = T[k], b = T[k + 1], out = new Array(b).fill(0);
+    for (let j = 0; j < b; j++) { let s = 0; for (let q = 0; q < a; q++) s += h[q] * p[i + q * b + j]; out[j] = s; }
+    i += a * b; for (let j = 0; j < b; j++) out[j] += p[i + j]; i += b;
+    h = (k < T.length - 2) ? out.map(Math.tanh) : out;
+  }
+  return h;
+}
+function corTexto() { return getComputedStyle(document.body).color; }
+function tabelaResultados(csv, colunas) {
+  if (!csv) return '';
+  const linhas = csv.trim().split('\n').map(l => l.split(';'));
+  const cab = linhas.shift();
+  let h = '<table><tr>' + colunas.map(c => `<th>${c[1]}</th>`).join('') + '</tr>';
+  for (const l of linhas) {
+    const obj = Object.fromEntries(cab.map((c, i) => [c, l[i]]));
+    const tot = obj.mundos || obj.partidas;
+    h += '<tr>' + colunas.map(c => `<td class="${c[0] === 'bot' || c[0] === 'peteleco' ? '' : 'n'}">${obj[c[0]]}${c[0] === 'zerou' && tot ? '/' + tot : ''}</td>`).join('') + '</tr>';
+  }
+  return h + '</table>';
+}
+
+// ---------- moldura de cada jogo ----------
+let atual = null;
+function montarPalco(cfg) {
+  if (atual && atual.parar) atual.parar();
+  const p = document.getElementById('palco');
+  p.innerHTML = `<h2>${cfg.titulo}</h2><div>${cfg.tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>
+    <p class="desc">${cfg.texto}</p>
+    <div class="ctl">
+      <label>Bot: <select id="selBot">${cfg.bots.map((b, i) => `<option value="${i}">${b.nome}</option>`).join('')}</select></label>
+      <label>Velocidade: <select id="selVel">${[1, 2, 4, 8, 16, 64].map(v => `<option value="${v}">x${v}</option>`).join('')}</select></label>
+      <button class="prim" id="btReinicia">Novo mundo</button>
+      ${cfg.extraBotao ? `<button id="btExtra">${cfg.extraBotao}</button>` : ''}
+    </div>
+    ${cfg.dom || `<canvas id="tela" width="${cfg.w}" height="${cfg.h}" style="max-width:${cfg.w}px"></canvas>`}
+    <div class="info" id="info"></div>
+    <p class="desc" id="descBot"></p>
+    <h2 style="margin-top:14px">Resultados (Python, mundos novos)</h2>
+    ${tabelaResultados(cfg.csv, cfg.colunas)}`;
+  const st = { vel: 1, bot: cfg.inicial || 0, rodando: true };
+  const sel = document.getElementById('selBot'); sel.value = st.bot;
+  const atualizaDesc = () => { document.getElementById('descBot').innerHTML = '<b>Como funciona:</b> ' + cfg.bots[st.bot].desc; };
+  atualizaDesc();
+  sel.onchange = () => { st.bot = +sel.value; atualizaDesc(); cfg.reiniciar(st, false); };
+  document.getElementById('selVel').onchange = e => st.vel = +e.target.value;
+  document.getElementById('btReinicia').onclick = () => cfg.reiniciar(st, true);
+  if (cfg.extraBotao) document.getElementById('btExtra').onclick = () => cfg.extra(st);
+  const tela = document.getElementById('tela');
+  st.ctx = tela ? tela.getContext('2d') : null;
+  st.info = document.getElementById('info');
+  cfg.reiniciar(st, true);
+  let raf, acum = 0, ultimo = performance.now();
+  function laco(t) {
+    const passosPorFrame = cfg.passosPorFrame || 1;
+    acum += Math.min(100, t - ultimo) / (1000 / 60); ultimo = t;
+    let n = 0;
+    while (acum >= 1 && n < 200) { for (let k = 0; k < st.vel * passosPorFrame; k++) cfg.passo(st); acum -= 1; n++; }
+    cfg.desenhar(st);
+    raf = requestAnimationFrame(laco);
+  }
+  raf = requestAnimationFrame(laco);
+  atual = { parar: () => cancelAnimationFrame(raf) };
+}
+
+// =====================================================================
+// 1. DINOSSAURO (mesma física de 01-dino/dino.py)
+// =====================================================================
+const DN = { LARG: 900, X: 60, W: 40, H: 47, AW: 55, AH: 26, G: 0.8, VP: 13, QR: 2, V0: 6, VMAX: 15, AC: 0.001,
+  PB: 12, PM: 35, PA: 65, PW: 46, PH: 30, VPAS: 8.5, F: 3, MAXF: 12000 };
+function dinoMundo(n, seed) {
+  return { r: rngDe(seed), v: DN.V0, frame: 0, obs: [], gap: 0,
+    dinos: Array.from({ length: n }, () => ({ y: 0, vy: 0, ab: false, vivo: true, frames: 0 })) };
+}
+function dinoNovoObs(m) {
+  const r = m.r; let o;
+  if (m.v >= DN.VPAS && r() < 0.25) o = { x: DN.LARG, y: escolha(r, [DN.PB, DN.PM, DN.PA]), w: DN.PW, h: DN.PH, tipo: 'p' };
+  else if (r() < 0.5) { const n = randint(r, 1, 3); o = { x: DN.LARG, y: 0, w: 17 * n, h: 35, tipo: 'c' }; }
+  else { const n = randint(r, 1, m.v > 8 ? 3 : 2); o = { x: DN.LARG, y: 0, w: 25 * n, h: 50, tipo: 'c' }; }
+  m.obs.push(o);
+  const gmin = m.v * 26 + o.w; m.gap = unif(r, gmin, gmin * 1.8);
+}
+function dinoCaixa(d) { return (d.ab && d.y <= 0) ? [DN.X, d.y, DN.AW, DN.AH] : [DN.X, d.y, DN.W, DN.H]; }
+function dinoObservar(m, i) {
+  const d = m.dinos[i]; const f = m.obs.filter(o => o.x + o.w > DN.X);
+  const inf = o => o ? [o.x - (DN.X + DN.W), o.w, o.h, o.y] : [DN.LARG, 0, 0, 0];
+  const [dist, w, h, base] = inf(f[0]);
+  return { dist, w, h, base, dist2: inf(f[1])[0], v: m.v, y: d.y, vy: d.vy };
+}
+function dinoPasso(m, acoes) {
+  m.dinos.forEach((d, i) => {
+    if (!d.vivo) return; const a = acoes[i];
+    if (d.y <= 0) { d.ab = a === 2; if (a === 1) { d.vy = DN.VP; d.ab = false; } }
+    else if (a === 2) d.vy -= DN.G * DN.QR;
+    d.y += d.vy; d.vy -= DN.G; if (d.y <= 0) { d.y = 0; d.vy = 0; }
+  });
+  for (const o of m.obs) o.x -= m.v;
+  m.obs = m.obs.filter(o => o.x + o.w > -20);
+  const u = m.obs[m.obs.length - 1];
+  if (!u || u.x + u.w <= DN.LARG - m.gap) dinoNovoObs(m);
+  for (const d of m.dinos) {
+    if (!d.vivo) continue; const [dx, dy, dw, dh] = dinoCaixa(d);
+    for (const o of m.obs) if (dx + DN.F < o.x + o.w - DN.F && o.x + DN.F < dx + dw - DN.F && dy + DN.F < o.y + o.h - DN.F && o.y + DN.F < dy + dh - DN.F) { d.vivo = false; break; }
+    if (d.vivo) d.frames++;
+  }
+  m.v = Math.min(DN.VMAX, m.v + DN.AC); m.frame++;
+}
+const T_AR = 2 * DN.VP / DN.G;
+const dinoBots = [
+  { nome: 'limiar fixo (D=80)', desc: 'pula quando o obstáculo chega a 80 px. Não leva a velocidade em conta, então pula cedo demais quando o jogo acelera.',
+    f: o => o.base >= DN.H ? 0 : (o.base > DN.AH && o.dist < 60) ? 2 : (o.dist > 0 && o.dist < 80 && o.y === 0) ? 1 : 0 },
+  { nome: 'tempo até colisão (tau=12)', desc: 'pula quando distância/velocidade < 12 frames. Já considera a velocidade, mas não o tamanho do obstáculo.',
+    f: o => o.base >= DN.H ? 0 : o.base > DN.AH ? (o.dist < o.v * 6 ? 2 : 0) : (o.y === 0 && o.dist / o.v > 0 && o.dist / o.v < 12) ? 1 : 0 },
+  { nome: 'modelo físico', desc: 'sabe que o pulo dura T = 2·V/g frames e pula quando d ≤ v·T/2 − (largura + dino)/2, para o topo do pulo cair no meio do obstáculo. Abaixa para pássaros no meio e usa a queda rápida depois de passar.',
+    f: o => { if (o.base >= DN.H) return 0; if (o.base > DN.AH) return o.dist < o.v * 6 ? 2 : 0;
+      if (o.y === 0) return o.dist <= o.v * T_AR / 2 - (o.w + DN.W) / 2 ? 1 : 0; return (o.dist > 0 && o.vy < 0) ? 2 : 0; } },
+  { nome: 'rede neural (neuroevolução)', desc: 'rede 9→8→3 que não conhece a física. 150 redes jogaram juntas, e as melhores de cada geração viraram pais da seguinte. Zerou 10 de 10 mundos novos na geração 54.',
+    f: o => { const n = DADOS.dino; const x = [o.dist / DN.LARG, o.w / 75, o.h / 50, o.base / 65, o.dist2 / DN.LARG, o.v / DN.VMAX, o.y / 105, o.vy / 13, 1];
+      const h = []; for (let j = 0; j < 8; j++) { let s = 0; for (let q = 0; q < 9; q++) s += x[q] * n[q * 8 + j]; h.push(Math.tanh(s)); }
+      let best = 0, bv = -1e9; for (let k = 0; k < 3; k++) { let s = 0; for (let j = 0; j < 8; j++) s += h[j] * n[72 + j * 3 + k]; if (s > bv) { bv = s; best = k; } } return best; } },
+];
+const CORES = ['#e07a5f', '#d9a441', '#2f8f6f', '#3d5a99', '#8e5aa8', '#999'];
+const jogoDino = {
+  titulo: '1. Dinossauro', tags: ['controle', 'machine learning'], w: 900, h: 330,
+  texto: 'Os quatro bots correm <b>juntos, no mesmo mundo</b>, cada um com uma cor. O jogo acelera de 6 para 15 px/frame. Sobreviver 12 000 frames (cerca de 3 min) conta como zerar. O seletor de bot só muda a descrição.',
+  bots: dinoBots, inicial: 2, csv: null, colunas: [['bot', 'bot'], ['media_frames', 'frames (média)'], ['pior_frames', 'pior'], ['zerou', 'zerou']],
+  reiniciar(st, nova) { if (nova || !st.m) st.m = dinoMundo(dinoBots.length, novaSeed()); },
+  passo(st) { const m = st.m; if (!m.dinos.some(d => d.vivo) || m.frame >= DN.MAXF) return; dinoPasso(m, dinoBots.map((b, i) => b.f(dinoObservar(m, i)))); },
+  desenhar(st) {
+    const c = st.ctx, m = st.m, CH = 230; c.clearRect(0, 0, 900, 330); c.strokeStyle = '#888'; c.beginPath(); c.moveTo(0, CH); c.lineTo(900, CH); c.stroke();
+    for (const o of m.obs) { c.fillStyle = o.tipo === 'c' ? '#2a9d8f' : '#6d597a'; c.fillRect(o.x, CH - o.y - o.h, o.w, o.h); }
+    m.dinos.forEach((d, i) => { const [x, y, w, h] = dinoCaixa(d); c.globalAlpha = d.vivo ? 0.85 : 0.15; c.fillStyle = CORES[i]; c.fillRect(x + i * 12, CH - y - h, w, h); });
+    c.globalAlpha = 1; c.font = '13px ui-monospace, Consolas, monospace';
+    m.dinos.forEach((d, i) => { c.fillStyle = CORES[i]; c.fillRect(10, 246 + i * 20, 12, 12); c.fillStyle = corTexto(); c.fillText(`${dinoBots[i].nome.padEnd(30)} ${String(Math.floor(d.frames / 6)).padStart(5)} pts ${d.vivo ? '' : '(bateu)'}`, 30, 257 + i * 20); });
+    st.info.textContent = `frame ${m.frame}/${DN.MAXF}   velocidade do jogo ${m.v.toFixed(1)} px/frame` + (m.frame >= DN.MAXF ? '   — fim: quem está vivo zerou!' : '');
+  },
+};
+
+// =====================================================================
+// 2. GALINHA (02-galinha)
+// =====================================================================
+const GA = { COLS: 11, LIN: 10, VOLTA: 19, MAR: 0.15, TIQ: 2000 };
+const MOVS = [[0, 0], [1, 0], [-1, 0], [0, -1], [0, 1]];
+function galFaixa(r, fator) {
+  const f = { v: unif(r, 0.15, 0.45) * fator * escolha(r, [-1, 1]), carros: [] };
+  let x = unif(r, 0, 2);
+  while (x < GA.VOLTA - 3) { const comp = escolha(r, [1, 1, 2, 3]); f.carros.push([x, comp]); x += comp + unif(r, 2, 5); }
+  return f;
+}
+const modp = (a, n) => ((a % n) + n) % n;
+function galOcupado(g, rr, c, t) {
+  const f = g.faixas[rr]; if (!f) return false;
+  for (const [x0, comp] of f.carros) { const x = modp(x0 + f.v * t, GA.VOLTA);
+    for (const o of [-GA.VOLTA, 0, GA.VOLTA]) if (x + o + GA.MAR < c + 1 && c < x + o + comp - GA.MAR) return true; }
+  return false;
+}
+function galNivel(g) { const fator = Math.min(Math.pow(1.08, g.nivel), 2.2); g.faixas = {}; for (let rr = 1; rr < GA.LIN - 1; rr++) if (g.r() < 0.85) g.faixas[rr] = galFaixa(g.r, fator); g.t = 0; g.lr = 0; g.c = 5; }
+function galNova(seed) { const g = { r: rngDe(seed), nivel: 0, trav: 0, mortes: 0, tique: 0, flash: 0 }; galNivel(g); return g; }
+function galPasso(g, a) {
+  const [dr, dc] = MOVS[a]; g.lr = clamp(g.lr + dr, 0, GA.LIN - 1); g.c = clamp(g.c + dc, 0, GA.COLS - 1); g.t++; g.tique++;
+  if (g.lr === GA.LIN - 1) { g.trav++; g.nivel++; galNivel(g); return 'atravessou'; }
+  if (galOcupado(g, g.lr, g.c, g.t)) { g.mortes++; g.flash = 10; g.lr = 0; g.c = 5; return 'morreu'; }
+  return null;
+}
+const galLivre = (g, rr, c, t) => c >= 0 && c < GA.COLS && rr >= 0 && rr < GA.LIN && !galOcupado(g, rr, c, t);
+function galReativo(g) {
+  const rr = g.lr, c = g.c, t1 = g.t + 1;
+  if (galLivre(g, rr + 1, c, t1)) return 1; if (galLivre(g, rr, c, t1)) return 0;
+  for (const a of [3, 4, 2]) { const [dr, dc] = MOVS[a]; if (galLivre(g, rr + dr, c + dc, t1)) return a; } return 0;
+}
+function galPlanejador(g, H = 30) {
+  const ordem = [1, 0, 3, 4, 2]; const vistos = new Set([`${g.lr},${g.c},0`]); const fila = [[g.lr, g.c, 0, -1]]; let melhor = [g.lr, -1], ini = 0;
+  while (ini < fila.length) {
+    const [rr, c, k, prim] = fila[ini++]; if (k >= H) continue; const t = g.t + k + 1;
+    for (const a of ordem) { const [dr, dc] = MOVS[a]; const nr = clamp(rr + dr, 0, GA.LIN - 1), nc = c + dc; if (nc < 0 || nc >= GA.COLS) continue;
+      const p = prim >= 0 ? prim : a; if (nr === GA.LIN - 1) return p; if (galOcupado(g, nr, nc, t)) continue;
+      const ch = `${nr},${nc},${k + 1}`; if (vistos.has(ch)) continue; vistos.add(ch); if (nr > melhor[0]) melhor = [nr, p]; fila.push([nr, nc, k + 1, p]); }
+  }
+  return melhor[1] >= 0 ? melhor[1] : galReativo(g);
+}
+function galEstado(g) {
+  const p = (dr, dc, k) => { const nr = g.lr + dr, nc = g.c + dc; if (nc < 0 || nc >= GA.COLS || nr < 0) return 1; return galOcupado(g, Math.min(nr, GA.LIN - 1), nc, g.t + k) ? 1 : 0; };
+  const bits = [p(1, 0, 1), p(0, 0, 1), p(0, -1, 1), p(0, 1, 1), p(-1, 0, 1), p(1, 0, 2), g.lr + 1 === GA.LIN - 1 ? 1 : 0];
+  return bits.reduce((s, b, i) => s + (b << i), 0);
+}
+const galBots = [
+  { nome: 'só sobe', desc: 'sempre para cima. É a linha de base: mostra quanto a sorte sozinha consegue.', f: g => 1 },
+  { nome: 'reativo (1 tique)', desc: 'olha só um tique à frente. Sobe se a casa de cima vai estar livre; senão fica parada, ou foge para o lado ou para baixo. É um controle liga-desliga que só enxerga o presente, então às vezes fica encurralada.', f: galReativo },
+  { nome: 'planejador (horizonte 30)', desc: 'como os carros são previsíveis, faz uma busca em largura no espaço-tempo (linha, coluna, tique) até a chegada, executa só o primeiro passo e replaneja no tique seguinte. É a ideia do controle preditivo (MPC, horizonte móvel). Zero mortes.', f: g => galPlanejador(g, 30) },
+  { nome: 'Q-learning (aprendeu sozinha)', desc: 'tabela de 128 estados × 5 ações aprendida por tentativa e erro em 400 partidas. Ela só enxerga 7 bits ao redor (perigo em cima, aqui, nos lados, embaixo...) e recebe +1 ao subir, +10 ao atravessar e −20 ao morrer.', f: g => { const q = DADOS.galinha[galEstado(g)]; let b = 0; for (let i = 1; i < 5; i++) if (q[i] > q[b]) b = i; return b; } },
+];
+const jogoGalinha = {
+  titulo: '2. Galinha atravessando a rua', tags: ['planejamento', 'machine learning'], w: 550, h: 500, passosPorFrame: 0.25,
+  texto: 'Grade de 11 colunas. Os carros andam em velocidade e sentido fixos por faixa. Cada travessia acelera o nível em 8% (até 2,2×). A partida tem 2000 tiques.',
+  bots: galBots, inicial: 2, csv: null, colunas: [['bot', 'bot'], ['travessias_media', 'travessias'], ['mortes_media', 'mortes']],
+  reiniciar(st) { st.g = galNova(novaSeed()); st.frac = 0; },
+  passo(st) { st.frac += 1; while (st.frac >= 1) { st.frac -= 1; const g = st.g; if (g.tique >= GA.TIQ) return; galPasso(g, galBots[st.bot].f(g)); } },
+  desenhar(st) {
+    const c = st.ctx, g = st.g, S = 50; c.clearRect(0, 0, 550, 500);
+    for (let rr = 0; rr < GA.LIN; rr++) { const y = (GA.LIN - 1 - rr) * S; c.fillStyle = (rr === 0 || rr === GA.LIN - 1 || !g.faixas[rr]) ? '#9cc58a' : '#555b61'; c.fillRect(0, y, 550, S);
+      const f = g.faixas[rr]; if (f) { c.fillStyle = '#f4d35e'; for (const [x0, comp] of f.carros) { const x = modp(x0 + f.v * g.t, GA.VOLTA); for (const o of [-GA.VOLTA, 0]) c.fillRect((x + o) * S + 3, y + 8, comp * S - 6, S - 16); } } }
+    c.fillStyle = g.flash > 0 ? '#e63946' : '#fff'; if (g.flash > 0) g.flash--;
+    c.beginPath(); c.arc(g.c * S + S / 2, (GA.LIN - 1 - g.lr) * S + S / 2, 17, 0, 7); c.fill(); c.fillStyle = '#f4a261'; c.fillRect(g.c * S + S / 2 + 10, (GA.LIN - 1 - g.lr) * S + S / 2 - 3, 9, 6);
+    st.info.textContent = `tique ${g.tique}/${GA.TIQ}   nível ${g.nivel}   travessias ${g.trav}   mortes ${g.mortes}`;
+  },
+};
+
+// =====================================================================
+// 3. FLAPPY (03-flappy)
+// =====================================================================
+const FL = { ALT: 400, X: 80, R: 11, G: 0.45, B: 6.5, VYMIN: -10, CW: 52, VAO: 120, VAOMIN: 76, FECHA: 0.2, ESP: 200, VEL: 3.5, MAX: 300, OFF: 15 };
+function flNovo(seed) {
+  const j = { r: rngDe(seed), y: FL.ALT / 2, vy: 0, vivo: true, pontos: 0, frame: 0, canos: [], n: 0 };
+  let c = FL.ALT / 2, x = 400; for (let i = 0; i < 4; i++) { c = flCentro(j, c); j.canos.push(flCano(j, x, c)); x += FL.ESP; } return j;
+}
+function flCano(j, x, centro) { const vao = Math.max(FL.VAOMIN, FL.VAO - FL.FECHA * j.n); j.n++; return { x, centro, vao, contado: false }; }
+function flCentro(j, ant) { const m = FL.VAOMIN / 2 + 40; return clamp(ant + unif(j.r, -130, 130), m, FL.ALT - m); }
+function flColide(y, canos, dx = 0) {
+  if (y - FL.R < 0 || y + FL.R > FL.ALT) return true;
+  for (const c of canos) { const x = c.x - dx; if (x < FL.X + FL.R && FL.X - FL.R < x + FL.CW) if (y - FL.R < c.centro - c.vao / 2 || y + FL.R > c.centro + c.vao / 2) return true; }
+  return false;
+}
+function flObs(j) { let i = j.canos.findIndex(c => c.x + FL.CW > FL.X - FL.R); if (i < 0) i = j.canos.length - 1; const c = j.canos[i], c2 = j.canos[Math.min(i + 1, j.canos.length - 1)];
+  return { y: j.y, vy: j.vy, dx: c.x - FL.X, centro: c.centro, centro2: c2.centro, vao: c.vao, jogo: j }; }
+function flPasso(j, bater) {
+  if (!j.vivo) return; if (bater) j.vy = FL.B; j.vy = Math.max(FL.VYMIN, j.vy - FL.G); j.y += j.vy;
+  for (const c of j.canos) c.x -= FL.VEL;
+  if (j.canos[0].x + FL.CW < 0) { j.canos.shift(); const u = j.canos[j.canos.length - 1]; j.canos.push(flCano(j, u.x + FL.ESP, flCentro(j, u.centro))); }
+  j.frame++; if (flColide(j.y, j.canos)) { j.vivo = false; return; }
+  for (const c of j.canos) if (!c.contado && c.x + FL.CW < FL.X - FL.R) { c.contado = true; j.pontos++; }
+}
+const flRef = o => o.centro - FL.OFF;
+function flPreditivo(o, H = 40) {
+  const canos = o.jogo.canos, vistos = new Set();
+  function vive(k, y, vy, bater) { if (bater) vy = FL.B; vy = Math.max(FL.VYMIN, vy - FL.G); y += vy;
+    if (flColide(y, canos, FL.VEL * (k + 1))) return false; if (k + 1 >= H) return true;
+    const ch = k + ',' + Math.floor(y / 2) + ',' + Math.round(vy); if (vistos.has(ch)) return false; vistos.add(ch);
+    return vive(k + 1, y, vy, false) || vive(k + 1, y, vy, true); }
+  return !vive(0, o.y, o.vy, false);
+}
+const flBots = [
+  { nome: 'liga-desliga (bang-bang)', desc: 'bate a asa sempre que está abaixo da referência (centro do vão − 15 px). O atuador é binário, então é o controle mais natural.', f: o => o.y < flRef(o) },
+  { nome: 'PD (Kp=1, Kd=0,5)', desc: 'u = Kp·erro − Kd·vy; bate a asa quando u > 0. Com atuador de pulso, o termo D desloca o ponto de disparo e a oscilação sobe. Por isso aqui o PD rende MENOS que o liga-desliga, e piora conforme Kd aumenta (veja a tabela).', f: o => 1.0 * (flRef(o) - o.y) - 0.5 * o.vy > 0 },
+  { nome: 'PD (Kp=1, Kd=1)', desc: 'o mesmo PD com Kd maior: a oscilação sobe mais e ele bate antes no cano de cima quando o vão fecha.', f: o => (flRef(o) - o.y) - o.vy > 0 },
+  { nome: 'preditivo (busca 40 frames)', desc: 'usa o modelo (gravidade, batida, canos) para simular o futuro. Só deixa de bater a asa se ainda existir um futuro de 40 frames sem colisão. Zera mesmo com o vão no mínimo.', f: o => flPreditivo(o, 40) },
+  { nome: 'rede neural (neuroevolução)', desc: 'rede 5→6→1 (altura relativa, vy, distância ao cano, tamanho do vão, próximo vão). Aprendeu sozinha em 40 gerações e fica entre o liga-desliga e o preditivo.', f: o => mlp(DADOS.flappy, [(o.y - o.centro) / 100, o.vy / 10, o.dx / 200, (o.centro2 - o.centro) / 100, o.vao / 100])[0] > 0 },
+];
+const jogoFlappy = {
+  titulo: '3. Flappy', tags: ['controle (atuador binário)', 'preditivo', 'machine learning'], w: 600, h: 400,
+  texto: 'O único atuador é bater a asa, um pulso, como um PWM. O vão entre os canos começa com 120 px e fecha 0,2 px a cada cano, até 76 px. Passar 300 canos conta como zerar.',
+  bots: flBots, inicial: 3, csv: null, colunas: [['bot', 'bot'], ['canos_media', 'canos (média)'], ['pior', 'pior'], ['zerou', 'zerou']],
+  reiniciar(st, nova) { st.j = flNovo(novaSeed()); },
+  passo(st) { const j = st.j; if (!j.vivo || j.pontos >= FL.MAX) return; flPasso(j, flBots[st.bot].f(flObs(j))); },
+  desenhar(st) {
+    const c = st.ctx, j = st.j; c.clearRect(0, 0, 600, 400); const Y = y => FL.ALT - y;
+    c.fillStyle = '#5aa469'; for (const k of j.canos) { c.fillRect(k.x, 0, FL.CW, Y(k.centro + k.vao / 2)); c.fillRect(k.x, Y(k.centro - k.vao / 2), FL.CW, 400); }
+    const o = flObs(j); c.strokeStyle = '#e07a5f'; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(0, Y(flRef(o))); c.lineTo(600, Y(flRef(o))); c.stroke(); c.setLineDash([]);
+    c.fillStyle = j.vivo ? '#f2b134' : '#999'; c.beginPath(); c.arc(FL.X, Y(j.y), FL.R, 0, 7); c.fill();
+    st.info.textContent = `canos ${j.pontos}/${FL.MAX}   vão atual ${o.vao.toFixed(0)} px   ${j.vivo ? '' : '— bateu! (Novo mundo)'}${j.pontos >= FL.MAX ? '— zerou!' : ''}   (linha tracejada = referência)`;
+  },
+};
+
+// =====================================================================
+// 4. PONG (04-pong)
+// =====================================================================
+const PO = { L: 600, A: 400, XR: 580, RH: 70, AMAX: 1, AT: 0.08, BR: 6, V0: 5, AC: 1.04, VMAX: 16, MAX: 200 };
+function poNovo(seed) { const r = rngDe(seed); const ang = unif(r, -0.8, 0.8); return { r, p: 200, v: 0, x: 100, y: unif(r, 50, 350), vel: PO.V0, vx: PO.V0 * Math.cos(ang), vy: PO.V0 * Math.sin(ang), reb: 0, vivo: true, ultU: 0, alvo: null }; }
+function poPasso(j, u) {
+  if (!j.vivo) return; u = clamp(u, -PO.AMAX, PO.AMAX); j.ultU = u; j.v += u - PO.AT * j.v; j.p += j.v;
+  if (j.p < PO.RH / 2) { j.p = PO.RH / 2; j.v = 0; } else if (j.p > PO.A - PO.RH / 2) { j.p = PO.A - PO.RH / 2; j.v = 0; }
+  j.x += j.vx; j.y += j.vy;
+  if (j.y < PO.BR) { j.y = 2 * PO.BR - j.y; j.vy = -j.vy; } else if (j.y > PO.A - PO.BR) { j.y = 2 * (PO.A - PO.BR) - j.y; j.vy = -j.vy; }
+  if (j.x < PO.BR) { j.x = 2 * PO.BR - j.x; j.vx = -j.vx; }
+  if (j.vx > 0 && j.x + PO.BR >= PO.XR) {
+    if (Math.abs(j.y - j.p) <= PO.RH / 2 + PO.BR) { j.reb++; j.vel = Math.min(PO.VMAX, j.vel * PO.AC); const d = (j.y - j.p) / (PO.RH / 2); const ang = Math.PI - d * 0.9 + unif(j.r, -0.15, 0.15); j.vx = j.vel * Math.cos(ang); j.vy = j.vel * Math.sin(ang); j.x = PO.XR - PO.BR; }
+    else j.vivo = false;
+  }
+}
+function poPrever(o) { const xa = PO.XR - PO.BR; const dist = o.vx <= 0 ? (o.x - PO.BR) + (xa - PO.BR) : xa - o.x; const t = dist / Math.abs(o.vx); const yy = o.y + o.vy * t; const al = PO.A - 2 * PO.BR; const k = modp(yy - PO.BR, 2 * al); return PO.BR + (k <= al ? k : 2 * al - k); }
+function poPID() { let i = 0; return o => { const e = o.y - o.p; i = clamp(i + e, -2000, 2000); return 0.2 * e - 1.0 * o.v + 0.0005 * i; }; }
+let pidAtual = poPID();
+const poBots = [
+  { nome: 'P seguidor (Kp=0,05)', desc: 'u = Kp·(y_bola − y_raquete). A planta é um duplo integrador com pouco atrito, então só P oscila. Persegue a bola e chega atrasado quando ela acelera.', f: o => 0.05 * (o.y - o.p) },
+  { nome: 'PD seguidor (Kp=0,2, Kd=1)', desc: 'acrescenta o amortecimento −Kd·v. Fica estável, mas como a referência é a posição ATUAL da bola, continua sempre um passo atrás.', f: o => 0.2 * (o.y - o.p) - 1.0 * o.v },
+  { nome: 'PID seguidor', desc: 'PD com integral (e anti-windup). O integral não resolve, porque o erro não é de regime: é de atraso. Mostra que mais termos não substituem uma referência melhor.', f: o => pidAtual(o) },
+  { nome: 'PD + predição', desc: 'mesmo PD, mas a referência agora é ONDE A BOLA VAI CHEGAR, calculado com o modelo dos quiques (feedforward). A raquete chega antes da bola: 200 de 200 rebatidas.', f: o => { o.j.alvo = poPrever(o); return 0.1 * (o.j.alvo - o.p) - 0.8 * o.v; } },
+  { nome: 'tempo mínimo (bang-bang ótimo)', desc: 'para um duplo integrador, o controle de tempo mínimo é acelerar no máximo e frear no máximo a partir do ponto exato. Usa a mesma predição.', f: o => { o.j.alvo = poPrever(o); const e = o.j.alvo - o.p; if (Math.abs(e) < 2 && Math.abs(o.v) < 0.5) return -o.v; return (e - o.v * Math.abs(o.v) / (2 * PO.AMAX)) > 0 ? PO.AMAX : -PO.AMAX; } },
+  { nome: 'rede neural (neuroevolução)', desc: 'rede 7→10→1 que recebe posição e velocidade da bola e da raquete, mas NÃO a predição. Aprendeu a se antecipar um pouco e bate os seguidores, mas ainda perde para o modelo.', f: o => PO.AMAX * mlp(DADOS.pong, [(o.y - o.p) / PO.A, o.x / PO.L, o.vx / 16, o.vy / 16, o.v / 12, o.p / PO.A - 0.5, o.y / PO.A - 0.5])[0] },
+];
+const jogoPong = {
+  titulo: '4. Pong (squash)', tags: ['controle P / PD / PID', 'feedforward', 'tempo mínimo', 'machine learning'], w: 600, h: 400,
+  texto: 'A raquete tem massa: o controlador escolhe a ACELERAÇÃO (|u| ≤ 1) e há atrito, ou seja, v[k+1] = v[k] + u − 0,08·v[k]. A cada rebatida a bola fica 4% mais rápida, até 16 px/frame.',
+  bots: poBots, inicial: 3, csv: null, colunas: [['bot', 'bot'], ['rebatidas_media', 'rebatidas'], ['pior', 'pior'], ['zerou', 'zerou']],
+  reiniciar(st) { st.j = poNovo(novaSeed()); pidAtual = poPID(); },
+  passo(st) { const j = st.j; if (!j.vivo || j.reb >= PO.MAX) return; j.alvo = null; poPasso(j, poBots[st.bot].f({ x: j.x, y: j.y, vx: j.vx, vy: j.vy, p: j.p, v: j.v, j })); },
+  desenhar(st) {
+    const c = st.ctx, j = st.j; c.clearRect(0, 0, 600, 400);
+    if (j.alvo !== null) { c.strokeStyle = '#e07a5f'; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(540, j.alvo); c.lineTo(600, j.alvo); c.stroke(); c.setLineDash([]); }
+    c.fillStyle = '#3d5a99'; c.fillRect(PO.XR, j.p - PO.RH / 2, 10, PO.RH);
+    c.fillStyle = j.vivo ? corTexto() : '#e63946'; c.beginPath(); c.arc(j.x, j.y, PO.BR, 0, 7); c.fill();
+    c.fillStyle = '#888'; c.fillRect(0, 0, 4, 400);
+    st.info.textContent = `rebatidas ${j.reb}/${PO.MAX}   velocidade da bola ${j.vel.toFixed(1)}   aceleração da raquete ${j.ultU.toFixed(2)}   ${j.vivo ? '' : '— perdeu (Novo mundo)'}`;
+  },
+};
+
+// =====================================================================
+// 5. PÊNDULO INVERTIDO (05-pendulo)
+// =====================================================================
+const PE = { G: 9.8, MC: 1, MP: 0.1, L: 0.5, FMAX: 10, DT: 0.02, TMAX: 12 * Math.PI / 180, XMAX: 2.4, PASSOS: 3000 };
+function peNovo(seed, pet) { const r = rngDe(seed); return { r, s: [unif(r, -0.05, 0.05), unif(r, -0.05, 0.05), unif(r, -0.05, 0.05), unif(r, -0.05, 0.05)], passos: 0, vivo: true, prox: randint(r, 100, 200), pet, F: 0, hist: [] }; }
+function pePasso(p, F) {
+  if (!p.vivo) return; F = clamp(F, -PE.FMAX, PE.FMAX); p.F = F; let [x, dx, t, dt] = p.s; const mt = PE.MC + PE.MP, c = Math.cos(t), s = Math.sin(t);
+  const temp = (F + PE.MP * PE.L * dt * dt * s) / mt; const ddt = (PE.G * s - c * temp) / (PE.L * (4 / 3 - PE.MP * c * c / mt)); const ddx = temp - PE.MP * PE.L * ddt * c / mt;
+  x += PE.DT * dx; dx += PE.DT * ddx; t += PE.DT * dt; dt += PE.DT * ddt; p.passos++;
+  if (p.passos === p.prox) { dt += escolha(p.r, [-1, 1]) * p.pet * unif(p.r, 0.5, 1); p.prox += randint(p.r, 100, 200); p.flash = 15; }
+  p.s = [x, dx, t, dt]; p.hist.push(t); if (p.hist.length > 300) p.hist.shift();
+  if (Math.abs(t) > PE.TMAX || Math.abs(x) > PE.XMAX) p.vivo = false;
+}
+const lqrF = K => o => -(K[0] * o[0] + K[1] * o[1] + K[2] * o[2] + K[3] * o[3]);
+const peBots = [
+  { nome: 'liga-desliga', desc: 'força máxima para o lado em que a haste cai. Segura a haste por alguns segundos, mas o carrinho dispara e sai do trilho.', f: o => (o[2] + 0.1 * o[3] > 0 ? PE.FMAX : -PE.FMAX) },
+  { nome: 'PD só no ângulo', desc: 'F = 60·θ + 10·θ̇. Equilibra bem, mas ignora a posição: a cada peteleco o carrinho sai andando até a borda.', f: o => 60 * o[2] + 10 * o[3] },
+  { nome: 'PD ângulo + PD posição', desc: 'F = 60·θ + 12·θ̇ + 1,5·x + 3·ẋ. Repare no sinal da posição: para voltar à esquerda, o carrinho primeiro vai para a DIREITA, para inclinar a haste. É um sistema de fase não mínima.', f: o => 60 * o[2] + 12 * o[3] + 1.5 * o[0] + 3 * o[1] },
+  { nome: 'LQR (Q padrão)', desc: 'ganhos ótimos do regulador linear quadrático, calculados no Python pela equação de Riccati a partir do modelo linearizado. Q = diag(1, 1, 10, 1). É o que segura o carrinho mais perto do centro, mas cai com petelecos fortes.', f: o => lqrF(DADOS.lqr1)(o) },
+  { nome: 'LQR (pesa ângulo)', desc: 'LQR com Q = diag(1, 1, 100, 10): penalizar mais o ângulo e a velocidade angular deixou o controle bem mais robusto. É o único que aguenta petelecos de 1,8 rad/s em 20 de 20 partidas.', f: o => lqrF(DADOS.lqr2)(o) },
+  { nome: 'rede neural (neuroevolução)', desc: 'rede 4→6→1 treinada com petelecos de 1,2 rad/s. Aprende a equilibrar em poucas gerações, mas fica pior que o LQR em robustez e em manter o carrinho no centro.', f: o => PE.FMAX * mlp(DADOS.pendulo, [o[0] / 2.4, o[1] / 2, o[2] / 0.21, o[3] / 2])[0] },
+];
+const jogoPendulo = {
+  titulo: '5. Pêndulo invertido (CartPole)', tags: ['PD', 'cascata', 'LQR', 'machine learning'], w: 700, h: 360, extraBotao: 'Dar um peteleco',
+  texto: 'O mesmo problema do robô equilibrista, em 1D. A falha acontece com |θ| > 12° ou |x| > 2,4 m. A cada 2–4 s um peteleco aleatório empurra a haste, e você também pode dar um. Escolha a força dos petelecos automáticos:<br><label>Peteleco: <select id="selPet"><option value="0.6">0,6 rad/s</option><option value="1.2" selected>1,2 rad/s</option><option value="1.8">1,8 rad/s</option></select></label>',
+  bots: peBots, inicial: 4, csv: null, colunas: [['peteleco', 'peteleco'], ['bot', 'bot'], ['tempo_medio_s', 'tempo (s)'], ['zerou', 'zerou'], ['rms_teta_graus', 'θ rms (°)'], ['x_max_m', '|x| máx (m)']],
+  reiniciar(st) { const sp = document.getElementById('selPet'); const pet = sp ? +sp.value : 1.2; if (sp) sp.onchange = () => this.reiniciar(st); st.p = peNovo(novaSeed(), pet); },
+  extra(st) { const p = st.p; if (p.vivo) { p.s[3] += (Math.random() < 0.5 ? -1 : 1) * 1.2; p.flash = 15; } },
+  passo(st) { const p = st.p; if (!p.vivo || p.passos >= PE.PASSOS) return; pePasso(p, peBots[st.bot].f(p.s)); },
+  desenhar(st) {
+    const c = st.ctx, p = st.p, [x, , t] = p.s; c.clearRect(0, 0, 700, 360); const esc = 120, cx = 350 + x * esc, base = 250;
+    c.strokeStyle = '#888'; c.beginPath(); c.moveTo(350 - 2.4 * esc, base + 20); c.lineTo(350 + 2.4 * esc, base + 20); c.stroke();
+    c.fillStyle = '#e63946'; c.fillRect(350 - 2.4 * esc - 3, base + 5, 6, 30); c.fillRect(350 + 2.4 * esc - 3, base + 5, 6, 30);
+    c.fillStyle = '#3d5a99'; c.fillRect(cx - 30, base - 10, 60, 28);
+    c.strokeStyle = p.flash > 0 ? '#e07a5f' : (p.vivo ? '#d9a441' : '#999'); if (p.flash > 0) p.flash--; c.lineWidth = 8; c.beginPath(); c.moveTo(cx, base - 10); c.lineTo(cx + Math.sin(t) * 2 * PE.L * 170, base - 10 - Math.cos(t) * 2 * PE.L * 170); c.stroke(); c.lineWidth = 1;
+    c.fillStyle = '#e07a5f'; c.fillRect(cx, base + 22, p.F * 6, 6);
+    c.strokeStyle = '#2f8f6f'; c.beginPath(); p.hist.forEach((v, i) => { const yy = 330 - v / PE.TMAX * 25; i ? c.lineTo(i * 700 / 300, yy) : c.moveTo(0, yy); }); c.stroke();
+    c.fillStyle = corTexto(); c.font = '12px ui-monospace, Consolas, monospace'; c.fillText('θ (últimos 6 s)', 5, 300);
+    st.info.textContent = `tempo ${(p.passos * PE.DT).toFixed(1)} s / 60 s   θ ${(t * 180 / Math.PI).toFixed(1)}°   x ${x.toFixed(2)} m   força ${p.F.toFixed(1)} N   ${p.vivo ? '' : '— caiu! (Novo mundo)'}${p.passos >= PE.PASSOS ? '— zerou!' : ''}`;
+  },
+};
+
+// =====================================================================
+// 6. 2048 (06-2048)
+// =====================================================================
+function mov2048(tab, d) {   // d: 0 cima, 1 baixo, 2 esq, 3 dir. tab = array de 16 expoentes
+  const novo = tab.slice(); let pontos = 0, mudou = false;
+  for (let k = 0; k < 4; k++) {
+    const idx = [0, 1, 2, 3].map(i => d === 2 ? 4 * k + i : d === 3 ? 4 * k + 3 - i : d === 0 ? 4 * i + k : 4 * (3 - i) + k);
+    const vals = idx.map(i => tab[i]).filter(v => v); const out = [];
+    for (let i = 0; i < vals.length; i++) { if (i + 1 < vals.length && vals[i] === vals[i + 1]) { out.push(vals[i] + 1); pontos += 1 << (vals[i] + 1); i++; } else out.push(vals[i]); }
+    while (out.length < 4) out.push(0);
+    idx.forEach((ii, q) => { if (novo[ii] !== out[q]) mudou = true; novo[ii] = out[q]; });
+  }
+  return mudou ? [novo, pontos] : [null, 0];
+}
+const vaz = t => t.reduce((a, v, i) => (v ? a : (a.push(i), a)), []);
+const validos = t => [0, 1, 2, 3].filter(d => mov2048(t, d)[0]);
+function poe(t, r) { const vs = vaz(t); const i = escolha(r, vs); const n = t.slice(); n[i] = r() < 0.9 ? 1 : 2; return n; }
+const PESOS = [[15, 14, 13, 12], [8, 9, 10, 11], [7, 6, 5, 4], [0, 1, 2, 3]]; const PCASA = new Array(16);
+for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) PCASA[4 * (3 - r) + c] = Math.pow(4, PESOS[r][c] / 3);
+const aval = t => { let s = 0, z = 0; for (let i = 0; i < 16; i++) { if (t[i]) s += (1 << t[i]) * PCASA[i]; else z++; } return s + 2000 * z; };
+function expectimax(prof) {
+  return (tab) => {
+    const vj = (t, p) => { if (p === 0) return aval(t); let m = 0; for (let d = 0; d < 4; d++) { const [n] = mov2048(t, d); if (n) m = Math.max(m, va(n, p)); } return m; };
+    const va = (t, p) => { let vs = vaz(t); if (!vs.length) return aval(t); if (vs.length > 6 && p > 1) vs = vs.filter((_, i) => i % 2 === 0); let tot = 0;
+      for (const i of vs) for (const [v, pr] of [[1, 0.9], [2, 0.1]]) { const n = t.slice(); n[i] = v; tot += pr * vj(n, p - 1); } return tot / vs.length; };
+    const p = prof + (vaz(tab).length < 4 ? 1 : 0); let best = -1, bd = validos(tab)[0];
+    for (let d = 0; d < 4; d++) { const [n] = mov2048(tab, d); if (n) { const v = va(n, p); if (v > best) { best = v; bd = d; } } } return bd;
+  };
+}
+function monteCarlo(n, prof) {
+  return (tab, r) => { let best = -1, bd = null;
+    for (const d of validos(tab)) { let tot = 0;
+      for (let k = 0; k < n; k++) { let [t, pts] = mov2048(tab, d);
+        for (let q = 0; q < prof; q++) { if (!vaz(t).length) break; t = poe(t, r); const ms = validos(t); if (!ms.length) break; const [t2, p2] = mov2048(t, escolha(r, ms)); t = t2; pts += p2; }
+        tot += pts; }
+      if (tot > best) { best = tot; bd = d; } }
+    return bd; };
+}
+const b2048 = [
+  { nome: 'aleatório', desc: 'qualquer movimento válido. Linha de base.', f: (t, r) => escolha(r, validos(t)) },
+  { nome: 'regra do canto', desc: 'regra de humano: prefere baixo, depois esquerda, depois direita, e só sobe em último caso. Mantém o maior número num canto.', f: t => [1, 2, 3, 0].find(d => mov2048(t, d)[0]) },
+  { nome: 'guloso (1 jogada)', desc: 'olha uma jogada à frente e escolhe a que mais pontua agora (com um bônus pequeno por casas vazias).', f: t => { let b = -1, bd = null; for (const d of [1, 2, 3, 0]) { const [n, p] = mov2048(t, d); if (n) { const v = p + 0.1 * vaz(n).length; if (v > b) { b = v; bd = d; } } } return bd; } },
+  { nome: 'Monte Carlo (20 × 30)', desc: 'para cada movimento, joga 20 partidas aleatórias de 30 jogadas e fica com o que foi mais longe em média. Não sabe nada do jogo, só simula.', f: monteCarlo(20, 30) },
+  { nome: 'expectimax (profundidade 2)', desc: 'árvore de busca: nas jogadas dele pega o MÁXIMO; nas peças novas faz a MÉDIA (90% sai 2, 10% sai 4). As folhas são avaliadas por uma heurística em forma de cobra (números grandes enfileirados até o canto) mais as casas vazias. Costuma passar de 2048 e às vezes chega a 4096.', f: expectimax(2) },
+];
+const COR2048 = { 1: '#eee4da', 2: '#ede0c8', 3: '#f2b179', 4: '#f59563', 5: '#f67c5f', 6: '#f65e3b', 7: '#edcf72', 8: '#edcc61', 9: '#edc850', 10: '#edc53f', 11: '#edc22e' };
+const jogo2048 = {
+  titulo: '6. 2048', tags: ['estratégia', 'busca', 'decisão sob incerteza'], passosPorFrame: 0.25,
+  dom: '<div class="grade2048" id="g2048"></div>',
+  texto: 'Aqui não é controle, é estratégia: a peça nova nasce num lugar aleatório, então o bot precisa decidir sob incerteza. Velocidade x1 = 15 jogadas por segundo.',
+  bots: b2048, inicial: 4, csv: null, colunas: [['bot', 'bot'], ['pontos_medios', 'pontos'], ['jogadas_medias', 'jogadas'], ['maior_peca', 'maior peça'], ['chegou_2048', 'chegou a 2048'], ['partidas', 'partidas']],
+  reiniciar(st) { st.r = rngDe(novaSeed()); st.t = poe(poe(new Array(16).fill(0), st.r), st.r); st.pts = 0; st.jog = 0; st.frac = 0; st.fim = false; },
+  passo(st) { st.frac += 1; while (st.frac >= 1) { st.frac -= 1; if (st.fim) return; if (!validos(st.t).length) { st.fim = true; return; }
+    let d = b2048[st.bot].f(st.t, st.r); if (d == null || !mov2048(st.t, d)[0]) d = validos(st.t)[0]; const [n, p] = mov2048(st.t, d); st.t = poe(n, st.r); st.pts += p; st.jog++; } },
+  desenhar(st) {
+    const g = document.getElementById('g2048'); if (!g) return;
+    g.innerHTML = st.t.map(v => `<div style="background:${v ? (COR2048[v] || '#3c3a32') : '#cdc1b4'};color:${v > 2 ? '#f9f6f2' : '#776e65'};font-size:${v >= 10 ? 18 : 22}px">${v ? 1 << v : ''}</div>`).join('');
+    st.info.textContent = `pontos ${st.pts}   jogadas ${st.jog}   maior peça ${1 << Math.max(...st.t)}   ${st.fim ? '— fim de jogo' : ''}`;
+  },
+};
+
+// ---------- abas ----------
+const JOGOS = [jogoDino, jogoGalinha, jogoFlappy, jogoPong, jogoPendulo, jogo2048];
+const CSVS = ['dino', 'galinha', 'flappy', 'pong', 'pendulo', '2048'];
+JOGOS.forEach((j, i) => j.csv = DADOS.csv[CSVS[i]]);
+const nav = document.getElementById('abas');
+JOGOS.forEach((j, i) => { const b = document.createElement('button'); b.textContent = j.titulo; b.onclick = () => abrir(i); nav.appendChild(b); });
+function abrir(i) { [...nav.children].forEach((b, k) => b.classList.toggle('on', k === i)); montarPalco(JOGOS[i]); location.hash = CSVS[i]; }
+abrir(Math.max(0, CSVS.indexOf(location.hash.slice(1))));
+</script>
+</body>
+</html>
